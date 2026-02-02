@@ -1,0 +1,23 @@
+from sqlalchemy.orm import Session
+from app.models.agent_log import AgentLog
+from app.schemas.agent_log import AgentLogCreate, AgentLogResponse
+
+def create_agent_log(db: Session, log: AgentLogCreate):
+    db_log = AgentLog(**log.dict())
+    db.add(db_log)
+    db.commit()
+    db.refresh(db_log)
+    return db_log
+
+def get_agent_logs(db: Session):
+    return db.query(AgentLog).all()
+
+def get_agent_log(db: Session, log_id: int):
+    return db.query(AgentLog).filter(AgentLog.id == log_id).first()
+
+def delete_agent_log(db: Session, log_id: int):
+    log = get_agent_log(db, log_id)
+    if log:
+        db.delete(log)
+        db.commit()
+    return log
