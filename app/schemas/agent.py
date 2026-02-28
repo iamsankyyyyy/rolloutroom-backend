@@ -13,5 +13,6 @@ class AgentLogResponse(AgentLogBase):
     id: int
     timestamp: datetime
 
-    class Config:
-        orm_mode = True
+    model_config = {
+    "from_attributes": True
+}

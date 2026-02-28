@@ -3,7 +3,7 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
 from app.database.deps import get_db
-from app.crud import user as user_crud
+from app.crud import users as user_crud
 from app.core.security import SECRET_KEY, ALGORITHM
 from app.crud.users import get_user_by_id
 
