@@ -1,3 +1,5 @@
+import json
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -5,7 +7,6 @@ from app.schemas.agent_log import AgentLogCreate, AgentLogResponse
 from app.crud import agent_logs as agent_log_crud
 from app.database.session import get_db
 from app.services.agent_service import execute_agent_action
-
 from app.core.dependencies import get_current_user
 from app.models.user import User
 
@@ -51,14 +52,16 @@ def read_task_logs(
 
 
 @router.post("/execute")
-def execute_agent(
+async def execute_agent(
     agent_name: str,
     action: str,
     payload: dict,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return execute_agent_action(db, agent_name, action, str(payload))
+    # Convert dict payload to JSON string before passing to the service
+    payload_str = json.dumps(payload)
+    return await execute_agent_action(db, agent_name, action, payload_str)
 
 
 @router.delete("/logs/{log_id}")

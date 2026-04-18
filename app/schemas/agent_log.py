@@ -1,22 +1,22 @@
-from pydantic import BaseModel
 from datetime import datetime
+from pydantic import BaseModel
 
-# Request model
-class AgentLogCreate(BaseModel):
+
+class AgentLogBase(BaseModel):
     agent_name: str
     action: str
+    input_payload: str
+    output_result: str
+    task_id: int | None = None  # optional
+
+
+class AgentLogCreate(AgentLogBase):
+    pass
+
+
+class AgentLogResponse(AgentLogBase):
+    id: int
     timestamp: datetime
 
     class Config:
-        from_attributes = True  # For SQLAlchemy V2 (replaces orm_mode)
-
-# Response model
-class AgentLogResponse(BaseModel):
-    id: int
-    agent_name: str
-    action: str
-    timestamp: datetime
-
-    model_config = {
-    "from_attributes": True
-}
+        orm_mode = True

@@ -1,6 +1,8 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
+
 from app.database.session import Base
+
 
 class Task(Base):
     __tablename__ = "tasks"
@@ -16,3 +18,6 @@ class Task(Base):
 
     project = relationship("Project", back_populates="tasks")
     owner = relationship("User", back_populates="tasks")
+
+    # You already get logs via AgentLog.task backref
+    # logs: list[AgentLog] is implied by backref="logs"

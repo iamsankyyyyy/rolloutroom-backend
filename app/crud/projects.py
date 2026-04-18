@@ -4,7 +4,9 @@ from app.schemas.project import ProjectCreate
 
 # Create a new project
 def create_project(db: Session, project: ProjectCreate, owner_id: int):
-    db_project = Project(**project.dict(), owner_id=owner_id)
+    data = project.dict()
+    data["owner_id"] = owner_id
+    db_project = Project(**data)
     db.add(db_project)
     db.commit()
     db.refresh(db_project)

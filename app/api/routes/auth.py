@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
 from app.schemas.user import UserCreate, UserResponse
-from app.crud import user as user_crud
+from app.crud import users as user_crud
 from app.database.deps import get_db
 from app.core.security import verify_password, create_access_token
 

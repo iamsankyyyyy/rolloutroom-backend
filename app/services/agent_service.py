@@ -1,58 +1,112 @@
-from openai import OpenAI
+import json
+from typing import Any, Dict
+
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.crud import agent_logs as agent_log_crud
 from app.schemas.agent_log import AgentLogCreate
+from app.services.agents import run_team_chat, run_single_agent
+from app.models.conversation import Conversation, Message
+from app.models.user import User
+from app.core.dependencies import get_current_user 
 
-# Initialize OpenAI client using centralized settings
-client = OpenAI(api_key=settings.OPENAI_API_KEY)
 
-
-def execute_agent_action(db: Session, agent_name: str, action: str, payload: str):
+async def execute_agent_action(
+    db: Session,
+    agent_name: str,
+    action: str,
+    payload: str,
+) -> Dict[str, Any]:
     """
-    Executes the AI agent task using GPT and logs input/output in the database.
-    
-    Args:
-        db (Session): SQLAlchemy DB session
-        agent_name (str): Name of the AI agent
-        action (str): Task or instruction for the agent
-        payload (str): Input data for the task
-    
-    Returns:
-        dict: Contains agent name, action, and GPT output or error message
+    Bridge between the /agent/execute endpoint and your AI agents.
+    Adds optional conversation history support when conversation_id is provided.
     """
     try:
-        # Call OpenAI GPT API
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",  # you can switch to any model you have access to
-            messages=[
-                {"role": "system", "content": f"You are an AI agent named {agent_name}."},
-                {"role": "user", "content": f"Perform action: {action} with payload: {payload}"}
-            ],
-            max_tokens=500
-        )
+        data = json.loads(payload) if isinstance(payload, str) else payload
 
-        ai_output = response.choices[0].message.content.strip()
+        task_type = data.get("task_type", "")
+        prompt = data.get("prompt", "")
+        conversation_id = data.get("conversation_id")
 
-        # Log input/output in database
+        conversation = None
+        history_messages = []
+
+        if conversation_id is not None:
+            conversation = (
+                db.query(Conversation)
+                .filter(Conversation.id == conversation_id)
+                .first()
+            )
+            if conversation:
+                history_messages = (
+                    db.query(Message)
+                    .filter(Message.conversation_id == conversation.id)
+                    .order_by(Message.created_at.asc())
+                    .all()
+                )
+
+        # For now we only pass the latest prompt into the LLM.
+        # Later we can adapt run_single_agent/run_team_chat to accept history.
+        if agent_name == "team" and action == "chat":
+            result = await run_team_chat(task_type, prompt)
+        elif agent_name in {"manager", "creative_director", "publicist"} and action == "chat":
+            result = await run_single_agent(agent_name, prompt)
+        else:
+            result = {
+                "error": f"Unsupported agent/action: {agent_name}/{action}",
+            }
+
+        # Persist messages if we have a conversation
+        if conversation:
+            # Save user message
+            user_msg = Message(
+                conversation_id=conversation.id,
+                sender="user",
+                content=prompt,
+            )
+            db.add(user_msg)
+
+            # Save agent message(s)
+            if agent_name == "team" and "messages" in result:
+                for m in result["messages"]:
+                    agent_msg = Message(
+                        conversation_id=conversation.id,
+                        sender=m.get("speaker", agent_name),
+                        content=m.get("content", ""),
+                    )
+                    db.add(agent_msg)
+            elif "reply" in result:
+                agent_msg = Message(
+                    conversation_id=conversation.id,
+                    sender=agent_name,
+                    content=result["reply"],
+                )
+                db.add(agent_msg)
+
+            conversation.updated_at = conversation.updated_at  # just to touch it
+            db.commit()
+
         log_entry = AgentLogCreate(
             agent_name=agent_name,
             action=action,
-            input_payload=payload,
-            output_result=ai_output
+            input_payload=json.dumps(data),
+            output_result=json.dumps(result),
         )
         agent_log_crud.create_agent_log(db, log_entry)
 
-        return {"agent_name": agent_name, "action": action, "output": ai_output}
+        return {
+            "agent_name": agent_name,
+            "action": action,
+            "result": result,
+        }
 
     except Exception as e:
-        # Log errors to DB for auditing
+        error_msg = f"Error: {str(e)}"
         log_entry = AgentLogCreate(
             agent_name=agent_name,
             action=action,
             input_payload=payload,
-            output_result=f"Error: {str(e)}"
+            output_result=error_msg,
         )
         agent_log_crud.create_agent_log(db, log_entry)
         return {"error": str(e)}
